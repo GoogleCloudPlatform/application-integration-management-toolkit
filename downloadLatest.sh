@@ -104,6 +104,8 @@ printf "\n"
 # setup INTEGRATIONCLI
 cd "$HOME" || exit
 mkdir -p "$HOME/.integrationcli/bin"
+# The folder also holds the cached OAuth token (config.json); keep it private to the owner.
+chmod 0700 "$HOME/.integrationcli"
 
 mv "${tmp}/integrationcli_${OSEXT}_${INTEGRATIONCLI_ARCH}/integrationcli" "$HOME/.integrationcli/bin"
 mv "${tmp}/integrationcli_${OSEXT}_${INTEGRATIONCLI_ARCH}/LICENSE.txt" "$HOME/.integrationcli/LICENSE.txt"
