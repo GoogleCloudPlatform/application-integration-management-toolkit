@@ -28,6 +28,9 @@ import (
 const (
 	integrationcliFile = "config.json"
 	integrationcliPath = ".integrationcli"
+	// The preferences file caches the OAuth access token, so only the owner may read it.
+	integrationcliDirPerm  os.FileMode = 0o700
+	integrationcliFilePerm os.FileMode = 0o600
 )
 
 type integrationCLI struct {
@@ -277,17 +280,34 @@ func writePerferencesFile(payload []byte) (err error) {
 		clilog.Warning.Println(err)
 		return err
 	}
-	_, err = os.Stat(path.Join(usr.HomeDir, integrationcliPath, integrationcliFile))
-	if err == nil {
-		return WriteByteArrayToFile(path.Join(usr.HomeDir, integrationcliPath, integrationcliFile), false, payload)
-	} else if os.IsNotExist(err) {
-		if err = os.MkdirAll(path.Join(usr.HomeDir, integrationcliPath), 0o755); err != nil {
-			return err
-		}
-		return WriteByteArrayToFile(path.Join(usr.HomeDir, integrationcliPath, integrationcliFile), false, payload)
-	} else if err != nil {
-		clilog.Warning.Println(err)
+	return writePreferencesFileAt(path.Join(usr.HomeDir, integrationcliPath), payload)
+}
+
+// writePreferencesFileAt writes the preferences file in dirPath so that only the owner can read it.
+// Existing files and folders created by older versions (0644/0755) are tightened as well.
+func writePreferencesFileAt(dirPath string, payload []byte) error {
+	if err := os.MkdirAll(dirPath, integrationcliDirPerm); err != nil {
 		return err
 	}
-	return nil
+	// Best effort: the folder may be shared or owned by another user. The file mode below protects the token.
+	if err := os.Chmod(dirPath, integrationcliDirPerm); err != nil {
+		clilog.Debug.Printf("unable to restrict permissions on %s: %v\n", dirPath, err)
+	}
+
+	f, err := os.OpenFile(path.Join(dirPath, integrationcliFile), os.O_CREATE|os.O_WRONLY|os.O_TRUNC,
+		integrationcliFilePerm)
+	if err != nil {
+		return err
+	}
+	// OpenFile only applies the mode to new files; restrict an existing file before writing the token.
+	if err = f.Chmod(integrationcliFilePerm); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err = f.Write(payload); err != nil {
+		_ = f.Close()
+		clilog.Error.Println("error writing to file: ", err)
+		return err
+	}
+	return f.Close()
 }
