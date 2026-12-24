@@ -294,13 +294,17 @@ func writePreferencesFileAt(dirPath string, payload []byte) error {
 		clilog.Debug.Printf("unable to restrict permissions on %s: %v\n", dirPath, err)
 	}
 
-	f, err := os.OpenFile(path.Join(dirPath, integrationcliFile), os.O_CREATE|os.O_WRONLY|os.O_TRUNC,
-		integrationcliFilePerm)
+	f, err := os.OpenFile(path.Join(dirPath, integrationcliFile), os.O_CREATE|os.O_WRONLY, integrationcliFilePerm)
 	if err != nil {
 		return err
 	}
 	// OpenFile only applies the mode to new files; restrict an existing file before writing the token.
 	if err = f.Chmod(integrationcliFilePerm); err != nil {
+		_ = f.Close()
+		return err
+	}
+	// Truncate only after the file is private, so a failed chmod never wipes the existing preferences.
+	if err = f.Truncate(0); err != nil {
 		_ = f.Close()
 		return err
 	}
